@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kanita Olshop - Real QR System</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --pink-dark: #ff4d94;
+            --pink-mid: #ffb3d1;
+            --pink-light: #fff0f5;
+            --white: #ffffff;
+        }
+
+        body { font-family: 'Poppins', sans-serif; background-color: var(--pink-light); margin: 0; padding: 20px; display: flex; justify-content: center; }
+        .container { width: 100%; max-width: 600px; background: var(--white); border-radius: 25px; padding: 25px; border: 2px solid var(--pink-mid); box-shadow: 0 10px 30px rgba(0,0,0,0.05); }
+        
+        .header { text-align: center; border-bottom: 2px dashed var(--pink-mid); margin-bottom: 20px; padding-bottom: 10px; }
+        .header h1 { color: var(--pink-dark); margin: 0; }
+
+        .section { display: none; animation: fadeIn 0.5s; }
+        .active { display: block; }
+
+        input { width: 100%; padding: 12px; margin: 10px 0; border: 2px solid var(--pink-mid); border-radius: 12px; outline: none; }
+        button { width: 100%; padding: 14px; background: var(--pink-dark); color: white; border: none; border-radius: 12px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        
+        /* Area QR Code */
+        #qr-container { 
+            background: white; 
+            padding: 20px; 
+            border: 2px solid var(--pink-mid); 
+            display: inline-block; 
+            margin: 20px 0;
+            border-radius: 10px;
+        }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 13px; }
+        th, td { border: 1px solid #eee; padding: 10px; text-align: center; }
+        th { background: var(--pink-mid); color: var(--pink-dark); }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header"><h1>🌸 KANITA OLSHOP </h1></div>
+
+    <div id="auth-section" class="section active">
+        <h2 style="text-align: center; color: var(--pink-dark);">Pendaftaran Pembeli</h2>
+        <input type="text" id="reg-nama" placeholder="Nama Lengkap">
+        <input type="number" id="reg-phone" placeholder="Nomor Telepon">
+        <button onclick="handleAuth()">Daftar & Masuk</button>
+        <button style="background: var(--pink-mid); color: var(--pink-dark);" onclick="aksesOwner()">Mode Penjual</button>
+    </div>
+
+    <div id="buyer-section" class="section">
+        <h3 style="text-align:center;">TERIMA KASIH TELAH BERBELANJA</h3>
+        <div style="background: var(--pink-dark); color: white; padding: 20px; border-radius: 15px; text-align: center;">
+            <p>Koin Anda:</p>
+            <h1 id="display-koin" style="font-size: 50px; margin: 0;">0</h1>
+        </div>
+        <p style="text-align:center;"><b>Nama:</b> <span id="display-nama"></span></p>
+        <button onclick="location.reload()" style="background: #999;">Keluar</button>
+    </div>
+
+    <div id="owner-section" class="section">
+        <h2 style="color: var(--pink-dark); text-align: center;">Panel Pemilik</h2>
+        
+        <div style="text-align: center; background: #fff9fb; padding: 15px; border-radius: 15px; border: 1px solid var(--pink-mid);">
+            <h3>Bagikan QR Ke Pembeli</h3>
+            <div id="qr-container">
+                <div id="qrcode"></div> </div>
+            <p style="font-size: 12px; color: #666;">Minta pembeli scan kode di atas untuk mendaftar</p>
+        </div>
+
+        <div style="margin-top: 20px; padding: 15px; border: 1px solid var(--pink-mid); border-radius: 15px;">
+            <h3>Input Nominal (Rp10rb = 10 Koin)</h3>
+            <input type="number" id="target-phone" placeholder="Nomor HP Pembeli">
+            <input type="number" id="nominal-rp" placeholder="Nominal Rupiah (Contoh: 20000)">
+            <button onclick="prosesTambahKoin()">Proses Koin</button>
+        </div>
+
+        <h3>Statistik Pembeli</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Nama</th>
+                    <th>No. HP</th>
+                    <th>Koin</th>
+                    <th>Nilai Perak</th>
+                </tr>
+            </thead>
+            <tbody id="tabel-admin"></tbody>
+        </table>
+        <button onclick="location.reload()" style="background: #999; margin-top: 15px;">Tutup Panel</button>
+    </div>
+</div>
+
+<script>
+    let users = JSON.parse(localStorage.getItem('kanita_v3')) || [];
+    let currentUser = null;
+
+    // Fungsi Membuat QR Code Otomatis
+    function generateQRCode() {
+        document.getElementById("qrcode").innerHTML = ""; // Bersihkan QR lama
+        // Membuat QR yang isinya link website ini sendiri
+        new QRCode(document.getElementById("qrcode"), {
+            text: window.location.href, 
+            width: 150,
+            height: 150,
+            colorDark : "#ff4d94",
+            colorLight : "#ffffff",
+        });
+    }
+
+    function handleAuth() {
+        const nama = document.getElementById('reg-nama').value;
+        const phone = document.getElementById('reg-phone').value;
+        if(!nama || !phone) return alert("Isi data dengan lengkap!");
+
+        let user = users.find(u => u.phone === phone);
+        if(!user) {
+            user = { nama, phone, coins: 0 };
+            users.push(user);
+            save();
+        }
+        currentUser = user;
+        showPage('buyer-section');
+        document.getElementById('display-koin').innerText = currentUser.coins;
+        document.getElementById('display-nama').innerText = currentUser.nama;
+    }
+
+    function aksesOwner() {
+        if(prompt("Password Pemilik:") === "KANITATHENDY29062009") {
+            showPage('owner-section');
+            generateQRCode(); // Munculkan QR saat panel dibuka
+            renderTable();
+        }
+    }
+
+    function prosesTambahKoin() {
+        const phone = document.getElementById('target-phone').value;
+        const rp = document.getElementById('nominal-rp').value;
+        let idx = users.findIndex(u => u.phone === phone);
+
+        if(idx === -1) return alert("Nomor HP tidak terdaftar!");
+        
+        let koinBaru = Math.floor(rp / 1000);
+        users[idx].coins += koinBaru;
+        save();
+        alert("Berhasil! " + koinBaru + " koin ditambahkan.");
+        renderTable();
+    }
+
+    function renderTable() {
+        const tb = document.getElementById('tabel-admin');
+        tb.innerHTML = "";
+        users.sort((a,b) => b.coins - a.coins).forEach(u => {
+            tb.innerHTML += `<tr>
+                <td>${u.nama}</td>
+                <td>${u.phone}</td>
+                <td>${u.coins}</td>
+                <td>${u.coins} Perak</td>
+            </tr>`;
+        });
+    }
+
+    function showPage(id) {
+        document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+
+    function save() { localStorage.setItem('kanita_v3', JSON.stringify(users)); }
+</script>
+
+</body>
+</html>
